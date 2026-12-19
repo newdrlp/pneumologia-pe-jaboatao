@@ -1096,6 +1096,15 @@ document.getElementById('clinica').value = clinica.label;
 document.title = `Pré-Atendimento · ${clinica.label}`;
 
 // ── NOME ─────────────────────────────────────────────────────────────
+// Transferência na mesma aba, sem identificação na URL. Campos editáveis.
+try {
+  const bruto=sessionStorage.getItem('jaboatao-ficha');
+  sessionStorage.removeItem('jaboatao-ficha');
+  const pedido=JSON.parse(bruto);
+  if (!pNome && !pWA && chave==='jaboatao' && pedido && pedido.ate>Date.now()) {
+    for(const id of ['nome','wa','nasc']) document.getElementById(id).value=pedido[id] || '';
+  }
+} catch(e) {}
 if (pNome) {
   document.getElementById('nome-pre').style.display = 'flex';
   document.getElementById('nome-pre-val').textContent = pNome;
@@ -1343,12 +1352,12 @@ document.getElementById('form').addEventListener('submit', async function (e) {
   const dados = coletar();
 
   try {
-    await fetch(ENDPOINT, {
+    const respostaFicha = await fetch(ENDPOINT, {
       method:  'POST',
-      mode:    'no-cors',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
       body:    JSON.stringify(Object.assign({gclid:(window.peGetGclid?window.peGetGclid():'')},dados)),
     });
+    if (!respostaFicha.ok || (await respostaFicha.json()).status !== 200) throw new Error('ficha');
     document.getElementById('ok-nome').textContent = dados.nome.split(' ')[0];
     document.getElementById('form-wrap').style.display = 'none';
     document.getElementById('tela-ok').classList.add('on'); if (typeof gtag_form_conversion === 'function') gtag_form_conversion();
@@ -1356,7 +1365,7 @@ document.getElementById('form').addEventListener('submit', async function (e) {
   } catch {
     btn.classList.remove('loading');
     btn.disabled = false;
-    alert('Erro ao enviar. Verifique sua conexão e tente novamente.');
+    alert('Não foi possível confirmar o recebimento da ficha. Consulte a equipe antes de reenviar.');
   }
 });
 </script>

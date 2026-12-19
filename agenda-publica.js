@@ -1,6 +1,16 @@
 (function() {
   'use strict';
   var endpoint='https://script.google.com/macros/s/AKfycbxa5lYHDL1qhP7MOad4TzuJ5ff7HI_7_PMKwB2d5gxNVWFJTJuktcyqL6FswLvMS9c0/exec';
+  window.solicitarUnidade=async function(pedido) {
+    var controller=new AbortController();
+    var timer=setTimeout(function(){controller.abort();},22000);
+    try {
+      var resposta=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain'},
+        body:JSON.stringify(pedido),signal:controller.signal});
+      if(!resposta.ok) throw new Error('pedido');
+      return await resposta.json();
+    } finally {clearTimeout(timer);}
+  };
   var currentId=typeof CLINICA_ID!=='undefined'?CLINICA_ID:location.hostname.split('.')[0];
   var schedule=[], units=[], busy=false;
   var heading=document.querySelector('.hero h2'),originalHeading=heading?heading.textContent:'';
@@ -9,6 +19,18 @@
   notice.setAttribute('role','status'); notice.style.cssText='font-size:13px;margin-top:8px';
   var hero=document.getElementById('disp-info-dinamico');
   if(hero) hero.parentElement.appendChild(notice);
+  // Ajustes por turno podem deixar somente a manhã aberta no dia de hoje.
+  function aindaDisponivel(slot, agora) {
+    var partes=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Recife',hourCycle:'h23',
+      year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(agora);
+    var d={}; partes.forEach(function(p){d[p.type]=p.value;});
+    var hoje=d.year+'-'+d.month+'-'+d.day;
+    if(slot.date!==hoje) return slot.date>hoje;
+    var hora=d.hour+':'+d.minute;
+    if(slot.period==='horario') return !/^\d\d:\d\d$/.test(slot.time) || hora<slot.time;
+    if(slot.period==='manha') return hora<'12:00';
+    return hora<(slot.unitId==='caruaru'?'18:00':'17:00');
+  }
   function first(id) { return schedule.filter(function(slot) { return slot.unitId===id; })[0]; }
   function daySlots(slot) { return schedule.filter(function(s) { return s.unitId===slot.unitId && s.date===slot.date; }); }
   function label(slot) {
@@ -87,7 +109,11 @@
       if(!response.ok)throw Error('Agenda indisponível');
       var data=await response.json();
       if(!data.ok || data.schemaVersion!==1)throw Error('Agenda indisponível');
-      units=data.units; schedule=AgendaRegional.resolve(data,90); render();
+      units=data.units; var agora=new Date();
+      schedule=AgendaRegional.resolve(data,90).filter(function(slot){
+        return slot.unitId!==currentId || aindaDisponivel(slot,agora);
+      });
+      render();
       alternative();
     } catch(error) {
       clearAlternatives('Confirme outras unidades com a equipe pelo WhatsApp.');
